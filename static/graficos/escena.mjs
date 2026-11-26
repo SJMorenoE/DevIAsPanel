@@ -10,8 +10,9 @@ await new Promise((resolve, reject) => {
 const gsap = globalThis.gsap;
 const limitar = (n, min, max) => Math.max(min, Math.min(n, max));
 
-export async function leerJSON(url) {
+export async function leerJSON(url, siNoExiste = undefined) {
   const respuesta = await fetch(url, { cache: 'no-store' });
+  if (respuesta.status === 404 && siNoExiste !== undefined) return siNoExiste;
   if (!respuesta.ok) throw new Error(`${url}: HTTP ${respuesta.status}`);
   return respuesta.json();
 }
@@ -20,7 +21,7 @@ export async function cargarPerfil(config) {
   const [proyecto, perfiles] = await Promise.all([
     leerJSON(config), leerJSON(new URL('./perfiles.json', import.meta.url))
   ]);
-  const nombre = Object.hasOwn(proyecto, 'perfil') ? proyecto.perfil : (await leerJSON('/api/graficos')).perfil;
+  const nombre = Object.hasOwn(proyecto, 'perfil') ? proyecto.perfil : (await leerJSON('/api/graficos', { perfil: 'medio' })).perfil;
   if (!Object.hasOwn(perfiles, nombre)) throw new Error(`Perfil gráfico desconocido: ${nombre}`);
   return { nombre, ...perfiles[nombre] };
 }

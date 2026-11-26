@@ -83,11 +83,24 @@ class GraficosTest(unittest.TestCase):
                 with sync_playwright() as pw:
                     navegador = lanzar_chromium(pw, ["--disable-gpu", "--disable-software-rasterizer"])
                     pagina = navegador.new_page()
-                    pagina.route("**/*", lambda ruta: ruta.continue_()
-                                 if ruta.request.url.startswith(origen + "/") else ruta.abort())
+                    pagina.context.route("**/*", lambda ruta: ruta.continue_()
+                                         if ruta.request.url.startswith(origen + "/") else ruta.abort())
+                    ruta_graficos = origen + "/api/graficos"
+                    pagina.context.route(ruta_graficos, lambda r: r.fulfill(
+                        status=404, content_type="text/html", body="<h1>Not Found</h1>"
+                    ))
                     pagina.goto(origen + "/")
                     ajustes = pagina.get_by_role("button", name="Ajustes", exact=True)
                     ajustes.click()
+                    expect(pagina.get_by_text("El servidor del panel todavía no ofrece el selector.",
+                                             exact=False)).to_be_visible()
+                    with pagina.expect_popup() as demo_anterior:
+                        pagina.get_by_role("link", name="Ver demostración gráfica").click()
+                    expect(demo_anterior.value.locator("html")).to_have_attribute("data-perfil-grafico", "medio")
+                    demo_anterior.value.close()
+
+                    pagina.context.unroute(ruta_graficos)
+                    pagina.get_by_role("button", name="Reintentar").click()
                     selector = pagina.get_by_label("Perfil predeterminado")
                     expect(selector).to_have_value("medio")
                     expect(pagina.locator("#ayudaGraficos li")).to_have_count(3)

@@ -6,6 +6,8 @@ En **Ajustes → Gráficos para video → Ver demostración gráfica** se abre A
 
 En **Ajustes → Gráficos para video**, elige **Bajo**, **Medio** o **Alto** y pulsa **Guardar perfil**. La demo y los proyectos compatibles que heredan el ajuste usan el perfil guardado. El panel comienza en Medio. Recarga la vista previa o vuelve a grabar el video para aplicar los cambios.
 
+Si después de actualizar el selector indica que el servidor todavía no lo ofrece, espera a que terminen los trabajos y reinicia el panel. En Windows, ejecuta `detener_devpanel.bat`, luego `iniciar_devpanel.bat` y vuelve a abrir Ajustes.
+
 Para que un plugin habilite estos perfiles, crea `graficos.json` junto a `index.html` en la carpeta del video. Incluye el módulo que llama a `montarEscena` en la lista `pagina` de `plugin.json` para que el verificador reconozca sus ganchos. El constructor del plugin puede copiar el archivo desde su plantilla. El perfil se comparte entre vista previa, borrador y final. Omite `perfil` para heredar la selección de Ajustes. Inclúyelo solo si el video necesita un perfil específico.
 
 ```json

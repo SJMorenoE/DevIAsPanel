@@ -83,7 +83,7 @@ video{width:100%;background:#000;border-radius:var(--r);max-height:62vh;box-shad
 </div>
 <script>
 const $=s=>document.querySelector(s),esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-async function api(p,b){try{const r=await fetch(p,b===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});return await r.json()}catch(e){return{error:'Sin respuesta del servidor'}}}
+async function api(p,b,sinRuta){try{const r=await fetch(p,b===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});if(r.status===404&&sinRuta)return{error:sinRuta};return await r.json()}catch(e){return{error:'Sin respuesta del servidor'}}}
 const S={p:'inicio',fmt:'short',proy:[],cat:[],ped:[],jobs:[],est:{},sel:null,guion:[],filtro:'todos',vista:'final',cur:-2,pubId:null,pubD:null,pubC:null,capSel:{},refs:[],mem:null};
 const TIT={inicio:['Inicio','Resumen de tu producción'],ideas:['Ideas','Pide ideas nuevas y elige cuál hacer'],videos:['Mis videos','Borrador, voz y video final de cada proyecto'],voces:['Voces','Estado de la voz de cada video'],publicar:['Publicar','Título, descripción, etiquetas y miniatura de cada video'],trabajos:['Trabajos','Lo que está generando el panel'],pedidos:['Pedidos','Lo que le pediste a Claude'],ajustes:['Ajustes','Conexión y accesos'],referencias:['Referencias','Canales o videos que te inspiran y sus ejemplos']};
 /* NOMBRE DEL AGENTE: si los pedidos van a Codex, todo texto que diga «Claude» (pantalla, avisos, confirmaciones) dice «Codex». Lo que lleva data-keep-claude (selector de agente, nombres de voces) no se toca. */
@@ -145,6 +145,7 @@ function opcSenal(v){return [15,20,30,45,60,90,120].map(m=>`<option value="${m}"
 function rTuPC(){const h=S.hw;if(!h)return '<div class="body"><p class="muted">Leyendo los datos de tu PC…</p></div>';
  const g=(h.gpus&&h.gpus.length)?h.gpus.map(x=>`<li>${esc(x.nombre)}${x.vram_gb?' · '+x.vram_gb+' GB de memoria de video':''}${x.nvidia?' <span class="chip ok">NVIDIA</span>':''}</li>`).join(''):'<li>Sin tarjeta de video detectada</li>';
  return `<div class="body"><table><tbody><tr><td class="muted">Sistema</td><td><b>${esc(h.windows)}</b> <span class="muted">(versión ${esc(h.windows_version)})</span></td></tr><tr><td class="muted">Equipo</td><td>${esc(h.equipo||'—')}</td></tr><tr><td class="muted">Procesador</td><td>${esc(h.procesador)} <span class="muted">· ${h.nucleos||'?'} núcleos · ${h.hilos||'?'} hilos</span></td></tr><tr><td class="muted">Memoria RAM</td><td><b>${h.ram_total_gb} GB</b> en total · ${h.ram_libre_gb} GB libres ahora</td></tr><tr><td class="muted">Tarjeta(s) de video</td><td><ul style="margin:0;padding-left:18px">${g}</ul></td></tr><tr><td class="muted">Cómo graba el panel</td><td>${chip(h.usa_gpu?'Con tarjeta de video':'Solo procesador y RAM',h.usa_gpu?'ok':'warn')} <span class="muted">${esc(h.modo_render)}</span></td></tr><tr><td class="muted">Python</td><td>${esc(h.python)} <span class="muted">· Voice Studio: ${h.voice_studio?'encendido':'apagado'}</span></td></tr></tbody></table></div>`}
+const GRAFICOS_SIN_RUTA='El servidor del panel todavía no ofrece el selector. Espera a que terminen los trabajos, actualiza el panel y reinícialo. En Windows, ejecuta detener_devpanel.bat y luego iniciar_devpanel.bat.';
 function rGraficos(){
  const datos=S.graficos;
  let cuerpo='<p class="muted" role="status">Cargando perfiles gráficos…</p>';
@@ -164,7 +165,7 @@ function rGraficos(){
 }
 async function cargarGraficos(){
  S.graficosCargando=true;
- S.graficos=await api('/api/graficos');
+ S.graficos=await api('/api/graficos',undefined,GRAFICOS_SIN_RUTA);
  S.graficosCargando=false;
  if(S.p==='ajustes')render();
 }
@@ -173,7 +174,7 @@ async function guardarGraficos(){
  const perfil=$('#perfilGrafico').value;
  S.guardandoGraficos=true;
  render();
- const r=await api('/api/graficos',{perfil});
+ const r=await api('/api/graficos',{perfil},GRAFICOS_SIN_RUTA);
  S.guardandoGraficos=false;
  if(r.error)alert(r.error);
  else{
