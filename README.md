@@ -113,3 +113,7 @@ Los datos de trabajo (`series/`, `catalogo.json`, `pedidos.json`, claves, copias
 - **«Escuchar» de Voice Studio tarda:** Voice Studio genera de a una frase; el panel espera y reintenta solo.
 - **La grabación va lenta o falla por memoria:** cierra otros programas que usen la tarjeta de video antes de grabar un video largo.
 - **No abre en el puerto 8820:** otro programa lo usa; reinstala con otro puerto (`--puerto`).
+
+## Gráficos reutilizables
+
+El panel incluye una biblioteca local de animación 2D y 3D para plugins. Abre **Ajustes → Gráficos para video** para ver las dos tomas de demostración. La [guía gráfica](GUIA_GRAFICOS.md) contiene los perfiles, la API para plugins y los pasos de validación.

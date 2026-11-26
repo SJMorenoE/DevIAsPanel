@@ -20,13 +20,32 @@ def voces_estado():   # voces locales (Piper/Kokoro): se instalan con instalar_v
     piper = sorted(x.name[:-5] for x in carpeta.glob("*.onnx")) if carpeta.is_dir() else []
     kokoro = importlib.util.find_spec("kokoro_onnx") is not None and importlib.util.find_spec("soundfile") is not None and bool(shutil.which("npx") or shutil.which("npx.cmd"))
     return {"instaladas": bool(piper or kokoro), "piper": piper, "kokoro": kokoro, "carpeta": str(carpeta)}
-def estado():   # lo usa el skill de instalación: qué falta, en JSON
-    falta = comprobar_paquetes(); chromium = False
+def graficos_estado():
+    raiz = AQUI / "static" / "graficos"
+    requeridos = ("perfiles.json", "escena.mjs", "componentes.mjs", "estilo.css",
+                  "vendor/gsap.min.js", "vendor/three.module.js", "vendor/three.core.js",
+                  *(f"vendor/barlow-{peso}.woff2" for peso in (500, 700, 800)))
+    faltan = [f for f in requeridos if not (raiz / f).is_file()]
+    return {"locales": not faltan, "faltan": faltan}
+
+
+def chromium_instalado():
+    ruta = os.environ.get("GRAB_CHROMIUM")
+    if ruta:
+        return pathlib.Path(ruta).is_file()
+    if importlib.util.find_spec("playwright") is None:
+        return False
     try:
         from playwright.sync_api import sync_playwright
-        with sync_playwright() as pw: chromium = pathlib.Path(pw.chromium.executable_path).exists()
-    except Exception: pass
-    return {"python": sys.version.split()[0], "python_ok": sys.version_info >= (3, 10), "paquetes_faltan": [p for _, p in falta], "chromium": chromium, "voces": voces_estado(), "voice_studio": {"configurado": bool(json.loads((AQUI / "devpanel.json").read_text(encoding="utf-8")).get("voice_studio_dir")) if (AQUI / "devpanel.json").exists() else False}, "carpeta": str(AQUI)}
+        with sync_playwright() as pw:
+            return pathlib.Path(pw.chromium.executable_path).is_file()
+    except Exception:
+        return False
+
+
+def estado():   # lo usa el skill de instalación: qué falta, en JSON
+    falta = comprobar_paquetes()
+    return {"python": sys.version.split()[0], "python_ok": sys.version_info >= (3, 10), "paquetes_faltan": [p for _, p in falta], "chromium": chromium_instalado(), "graficos": graficos_estado(), "voces": voces_estado(), "voice_studio": {"configurado": bool(json.loads((AQUI / "devpanel.json").read_text(encoding="utf-8")).get("voice_studio_dir")) if (AQUI / "devpanel.json").exists() else False}, "carpeta": str(AQUI)}
 def comprobar_paquetes():
     return [(m, pip) for m, pip in PAQUETES if importlib.util.find_spec(m) is None]
 def escribe(path, txt):
@@ -75,9 +94,10 @@ def main(argv=None):
     if not (AQUI / "plugins_estado.json").exists(): (AQUI / "plugins_estado.json").write_text("{}", encoding="utf-8")
     falta = comprobar_paquetes()
     if falta and a.instalar_paquetes:
-        print("Instalando paquetes:", ", ".join(p for _, p in falta)); r = subprocess.run([sys.executable, "-m", "pip", "install", *[p for _, p in falta]])
-        if "playwright" in [p for _, p in falta] and r.returncode == 0: subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"])
+        print("Instalando paquetes:", ", ".join(p for _, p in falta)); subprocess.run([sys.executable, "-m", "pip", "install", *[p for _, p in falta]])
         falta = comprobar_paquetes()
+    if a.instalar_paquetes and importlib.util.find_spec("playwright") is not None and not chromium_instalado():
+        subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"])
     cfg_f = AQUI / "devpanel.json"; cfg = json.loads(cfg_f.read_text(encoding="utf-8")) if cfg_f.exists() else {}
     puerto = a.puerto or cfg.get("puerto") or puerto_libre(8820)
     cfg.setdefault("senal_min", 30)
@@ -91,6 +111,11 @@ def main(argv=None):
     if falta: print("\nFALTAN paquetes de Python: %s\n  Instálalos con:  python instalar.py --instalar-paquetes" % ", ".join(p for _, p in falta))
     print("\n== Comprobando requisitos (voz, tarjeta de video, navegador…) =="); subprocess.run([sys.executable, str(AQUI / "requisitos.py")])
     vz = voces_estado(); print("\nVOCES: " + ("listas (Piper: %s; Kokoro: %s)" % (", ".join(vz["piper"]) or "ninguna", "sí" if vz["kokoro"] else "no") if vz["instaladas"] else "FALTAN: ejecuta  python instalar_voces.py  (descarga Piper y Kokoro)"))
+    graficos = graficos_estado()
+    if graficos["locales"]:
+        print(f"\nGRÁFICOS LOCALES: http://localhost:{puerto}/graficos/demo/index.html?play=1")
+    else:
+        print("\nFALTAN archivos de gráficos locales: " + ", ".join(graficos["faltan"]))
     print("\nLos plugins se ponen en la carpeta plugins/ (cada uno con su plugin.json); aparecerán en la pestaña Plugins.")
     return {"puerto": puerto, "faltan": [p for _, p in falta], "bat": str(AQUI / "iniciar_devpanel.bat")}
 if __name__ == "__main__": main()

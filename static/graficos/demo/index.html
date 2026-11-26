@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Atlas pelágico · DevIAs Panel</title>
+<link rel="stylesheet" href="/graficos/estilo.css">
+<link rel="stylesheet" href="demo.css">
+<main id="atlas">
+  <article id="cartografia" class="toma">
+    <div class="encabezado">
+      <p class="categoria">ATLAS PELÁGICO <span> / </span> CARTOGRAFÍA</p>
+      <h1>Corrientes<br>del sur</h1>
+      <p class="bajada">Una ruta entre islas, canales y mar abierto.</p>
+    </div>
+    <div class="figura mapa">
+      <svg id="carta" role="img" aria-label="Mapa esquemático de un archipiélago y una ruta de cuatro puntos"></svg>
+    </div>
+    <p class="pie"><span>MAR AUSTRAL</span><span>MAPA ESQUEMÁTICO</span></p>
+  </article>
+  <article id="observaciones" class="toma" hidden>
+    <div class="encabezado">
+      <p class="categoria">ATLAS PELÁGICO <span> / </span> OBSERVACIÓN</p>
+      <h1>El pulso<br>del océano</h1>
+      <p class="bajada">Intensidad por zona de muestreo.</p>
+    </div>
+    <div class="figura orbita" aria-hidden="true">
+      <canvas id="modelo" width="640" height="560"></canvas>
+      <canvas id="alternativa" width="640" height="560"></canvas>
+    </div>
+    <div id="lecturas" role="group" aria-label="Lecturas de ejemplo"></div>
+    <p class="pie"><span>MAR AUSTRAL</span><span>DATOS SIMULADOS</span></p>
+  </article>
+  <canvas id="particulas" width="700" height="1250" aria-hidden="true"></canvas>
+  <div id="progreso" aria-hidden="true"></div>
+</main>
+<script type="module" src="demo.mjs"></script>
+</html>

@@ -29,3 +29,7 @@ Para apagarlo todo: `detener_devpanel.bat`. El panel arranca **sin plugins**: in
 
 ## 4. Conectar con Claude
 Con el skill **`devpanel`** activado en la conversación, Claude se conecta solo (latido + escucha) y atiende los pedidos que mandes desde el panel. Si la conversación se reinicia, vuelve a escribir `/devpanel`.
+
+## Biblioteca gráfica local
+
+GSAP, Three.js y la fuente Barlow vienen incluidos en el repositorio y en el ZIP descargable del panel. El estado del instalador indica si faltan archivos. Después de arrancar, abre **Ajustes → Gráficos para video** para comprobar la demo. La [guía gráfica](GUIA_GRAFICOS.md) explica cómo usar los tres perfiles.

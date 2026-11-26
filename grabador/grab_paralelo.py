@@ -1,75 +1,178 @@
-"""GRABADOR PARALELO de shorts (mudo, 1080x1920, 30 fps): parte el video en N trozos y los graba a la vez, un navegador por trozo; luego los une.
-El juego es determinista, asi que cada navegador salta (sin dibujar) hasta su trozo y el resultado es IDENTICO a grabar de corrido, pero ~N veces mas rapido.
-Fotogramas en JPEG de alta calidad (mas rapido que PNG). Uso:
-  python grab_paralelo.py CARPETA SEED [--tag _full] [--workers 6] [--desde 0] [--hasta 0] [--fps 30] [--q 94]
-  (--hasta 0 = hasta el final de la partida)  ->  CARPETA/salida_mudo/s{SEED}{TAG}.mp4 + .json (cues y log, igual que grab_short.py)"""
-import os, sys, json, time, socket, pathlib, argparse, subprocess, shutil
-os.environ['TEMP'] = os.environ['TMP'] = os.environ.get("DEVPANEL_TMP") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "_tmp")
-import imageio_ffmpeg
-FF = imageio_ffmpeg.get_ffmpeg_exe()
-ARGS = ["--use-angle=d3d11", "--ignore-gpu-blocklist", "--enable-gpu-rasterization", "--force-device-scale-factor=1", "--disable-dev-shm-usage", "--disable-extensions", "--js-flags=--max-old-space-size=700"]
+"""Captura la composición completa por fotogramas y codifica H.264 con FFmpeg."""
+import argparse
+import json
+import math
+import multiprocessing
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import time
+from concurrent.futures import ProcessPoolExecutor
 
-def trabajador(i, port, seed, f0, f1, fps, q, tmp):
-    """Graba los fotogramas [f0, f1) del juego -> tmp/p{i}.mp4. Devuelve (i, ruta, cues, log)."""
+import imageio_ffmpeg
+
+from comun import PANEL, lanzar_chromium, perfil_proyecto, servidor_proyecto
+
+FF = imageio_ffmpeg.get_ffmpeg_exe()
+ARGS = ["--force-device-scale-factor=1", "--disable-dev-shm-usage", "--disable-extensions",
+        "--js-flags=--max-old-space-size=700"]
+if sys.platform == "win32":
+    ARGS += ["--use-angle=d3d11", "--enable-gpu-rasterization"]
+
+
+def abrir(br, port, seed, ancho, alto, perfil):
+    pg = br.new_page(viewport={"width": ancho, "height": alto}, device_scale_factor=1)
+    errores = []
+    pg.on("pageerror", lambda e: errores.append(str(e)))
+    origen = f"http://127.0.0.1:{port}"
+    if perfil:
+        pg.route("**/*", lambda route: route.continue_() if route.request.url.startswith(origen + "/") else route.abort())
+        pg.add_init_script("""window.addEventListener('error', e => {
+            window.__errorEscena = e.message || e.target?.src || e.target?.href || 'Recurso inválido';
+        }, true);""")
+    modo = "&captura=1" if perfil else ""
+    respuesta = pg.goto(f"{origen}/index.html?seed={seed}&cta=99,99{modo}")
+    if not respuesta.ok:
+        raise RuntimeError(f"No se pudo abrir index.html (HTTP {respuesta.status})")
+    pg.wait_for_function("window.__ready === true || window.__errorEscena", timeout=90000)
+    error = pg.evaluate("window.__errorEscena")
+    if error:
+        raise RuntimeError(f"Error de carga en la escena: {error}")
+    pg.evaluate("document.fonts.ready")
+    if perfil and pg.evaluate("typeof window.__seek !== 'function'"):
+        raise RuntimeError("graficos.json requiere el método __seek(segundo)")
+    return pg, errores
+
+
+def trabajador(i, port, seed, f0, f1, fps, q, tmp, ancho, alto, perfil):
     from playwright.sync_api import sync_playwright
-    out = pathlib.Path(tmp) / ("p%d.mp4" % i); prog = pathlib.Path(tmp) / ("p%d.n" % i)
-    enc = subprocess.Popen([FF, "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", str(fps), "-i", "-", "-vf", "scale=1080:1920:flags=lanczos:out_color_matrix=bt709:out_range=tv,format=yuv420p",
-                            "-c:v", "libx264", "-preset", "veryfast", "-crf", "14", "-tune", "animation", "-threads", "2", str(out)], stdin=subprocess.PIPE)
-    with sync_playwright() as p:
-        br = p.chromium.launch(args=ARGS); pg = br.new_page(viewport={"width": int(os.environ.get("GRAB_W", 1080)), "height": int(os.environ.get("GRAB_H", 1920))}, device_scale_factor=1)
-        pg.on("pageerror", lambda e: print("ERROR pagina:", e, flush=True))
-        pg.goto("http://localhost:%d/index.html?seed=%d&cta=99,99" % (port, seed)); pg.wait_for_function("window.__ready===true", timeout=90000); pg.evaluate("document.fonts.ready")
-        if f0 > 0: pg.evaluate("__adv(%d)" % f0)   # salta sin dibujar hasta el inicio del trozo (misma partida)
-        dt = 1 / fps
-        for n in range(f1 - f0):
-            pg.evaluate("__frame(%f)" % dt); enc.stdin.write(pg.screenshot(type="jpeg", quality=q))
-            if n % 10 == 0: prog.write_text(str(n + 1))
-        prog.write_text(str(f1 - f0)); cues = pg.evaluate("window.__cues"); log = pg.evaluate("window.__log"); br.close()
-    enc.stdin.close(); enc.wait()
-    return i, str(out), cues, log
+
+    out = pathlib.Path(tmp) / f"p{i}.mp4"
+    prog = pathlib.Path(tmp) / f"p{i}.n"
+    crf = perfil["crf"] if perfil else 14
+    calidad_jpeg = perfil["jpeg"] if perfil else q
+    foto = {"type": "png"} if calidad_jpeg is None else {"type": "jpeg", "quality": calidad_jpeg}
+    cmd = [FF, "-y", "-loglevel", "error", "-f", "image2pipe", "-framerate", str(fps), "-i", "-",
+           "-vf", f"scale={ancho}:{alto}:flags=lanczos:out_color_matrix=bt709:out_range=tv,format=yuv420p",
+           "-c:v", "libx264", "-preset", "veryfast", "-crf", str(crf), "-tune", "animation",
+           "-threads", "2", "-filter_threads", "1", "-colorspace", "bt709",
+           "-color_primaries", "bt709", "-color_trc", "bt709", str(out)]
+    with sync_playwright() as pw:
+        br = lanzar_chromium(pw, ARGS)
+        pg, errores = abrir(br, port, seed, ancho, alto, perfil)
+        if f0 and not perfil:
+            pg.evaluate("n => __adv(n)", f0 * 30 / fps)
+        enc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+        try:
+            for n in range(f0, f1):
+                if perfil:
+                    pg.evaluate("t => __seek(t)", n / fps)
+                    if errores:
+                        raise RuntimeError(errores[0])
+                else:
+                    pg.evaluate("dt => __frame(dt)", 1 / fps)
+                enc.stdin.write(pg.screenshot(**foto))
+                if (n - f0) % 10 == 0:
+                    prog.write_text(str(n - f0 + 1))
+            enc.stdin.close()
+            if enc.wait():
+                raise RuntimeError(f"FFmpeg falló en el trozo {i}")
+        finally:
+            if enc.poll() is None:
+                enc.kill()
+                enc.wait()
+        prog.write_text(str(f1 - f0))
+        if errores:
+            print("ERROR pagina:", *errores[:3], flush=True)
+        return i, out, pg.evaluate("window.__cues"), pg.evaluate("window.__log")
+
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("carpeta"); ap.add_argument("seed", type=int); ap.add_argument("--tag", default=""); ap.add_argument("--workers", type=int, default=6)
-    ap.add_argument("--desde", type=float, default=0); ap.add_argument("--hasta", type=float, default=0); ap.add_argument("--fps", type=int, default=30); ap.add_argument("--q", type=int, default=94)
-    a = ap.parse_args(); root = pathlib.Path(a.carpeta).resolve(); outdir = root / "salida_mudo"; outdir.mkdir(exist_ok=True)
-    s = socket.socket(); s.bind(("127.0.0.1", 0)); port = s.getsockname()[1]; s.close()
-    srv = subprocess.Popen([sys.executable, "-m", "http.server", str(port), "--directory", str(root)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1.5)
-    tmp = pathlib.Path(os.environ.get("DEVPANEL_TMP") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "_tmp")) / ("par_%d_%d" % (a.seed, int(time.time()))); tmp.mkdir(parents=True, exist_ok=True)
+    from playwright.sync_api import sync_playwright
+
+    ap = argparse.ArgumentParser()
+    ap.add_argument("carpeta")
+    ap.add_argument("seed", type=int)
+    ap.add_argument("--tag", default="")
+    ap.add_argument("--workers", type=int, default=6)
+    ap.add_argument("--desde", type=float, default=0)
+    ap.add_argument("--hasta", type=float, default=0)
+    ap.add_argument("--fps", type=int, default=30)
+    ap.add_argument("--q", type=int, default=94)
+    a = ap.parse_args()
+    root = pathlib.Path(a.carpeta).resolve()
     try:
-        from playwright.sync_api import sync_playwright
-        with sync_playwright() as p:   # duracion total de la partida (simulacion, sin dibujar)
-            br = p.chromium.launch(args=ARGS); pg = br.new_page(viewport={"width": int(os.environ.get("GRAB_W", 1080)), "height": int(os.environ.get("GRAB_H", 1920))})
-            pg.goto("http://localhost:%d/index.html?seed=%d&cta=99,99" % (port, a.seed)); pg.wait_for_function("window.__ready===true", timeout=90000)
-            tv = pg.evaluate("(async()=>{const r=await __sim(%d,400);return r.V??null})()" % a.seed); br.close()
-        if tv is None and a.hasta <= 0:   # juego antiguo sin duracion en __sim: se graba de corrido con el grabador clasico
-            print("Este juego no informa su duracion: uso el grabador clasico (mas lento).", flush=True)
-            cta = "11,17"
-            try: cta = (root / "cta.txt").read_text().strip() or cta
-            except Exception: pass
-            r_ = subprocess.run([sys.executable, "-u", str(root / "tools" / "grab_short.py"), str(a.seed), "--cta", cta, "--port", str(port), "--tag", a.tag], cwd=str(root)); sys.exit(r_.returncode)
-        total = float(tv if tv is not None else a.hasta)
-        t1 = a.hasta if a.hasta > 0 else total; t1 = min(t1, total); F0 = int(round(a.desde * a.fps)); F1 = int(round(t1 * a.fps)); N = max(1, min(a.workers, F1 - F0)); tot_f = F1 - F0
-        cortes = [F0 + round(tot_f * k / N) for k in range(N + 1)]
-        print("Partida de %.1f s; grabo %.1f-%.1f s en %d trozos a la vez" % (total, F0 / a.fps, F1 / a.fps, N), flush=True); t0 = time.time()
-        from concurrent.futures import ProcessPoolExecutor
-        with ProcessPoolExecutor(max_workers=N) as ex:
-            futs = [ex.submit(trabajador, i, port, a.seed, cortes[i], cortes[i + 1], a.fps, a.q, str(tmp)) for i in range(N)]; ult = -1
-            while not all(f.done() for f in futs):
+        perfil = perfil_proyecto(root)
+    except ValueError as e:
+        ap.error(str(e))
+    ancho, alto = int(os.environ.get("GRAB_W", 1080)), int(os.environ.get("GRAB_H", 1920))
+    if min(ancho, alto, a.fps) <= 0 or ancho % 2 or alto % 2 or a.desde < 0:
+        ap.error("Se requieren dimensiones pares positivas, FPS positivo y comienzo no negativo.")
+    outdir = root / "salida_mudo"
+    outdir.mkdir(exist_ok=True)
+    temp = pathlib.Path(os.environ.get("DEVPANEL_TMP") or PANEL / "_tmp")
+    temp.mkdir(parents=True, exist_ok=True)
+    with servidor_proyecto(root) as port, tempfile.TemporaryDirectory(prefix="par_", dir=temp) as temporal:
+        tmp = pathlib.Path(temporal)
+        with sync_playwright() as pw:
+            br = lanzar_chromium(pw, ARGS)
+            pg, _ = abrir(br, port, a.seed, ancho, alto, perfil)
+            sim = pg.evaluate("async seed => (await __sim(seed, 400)).V ?? null", a.seed)
+        if sim is None and a.hasta <= 0 and not perfil:
+            print("Este juego no informa su duración: uso el grabador clásico.", flush=True)
+            cta = (root / "cta.txt").read_text().strip() if (root / "cta.txt").exists() else ""
+            return subprocess.call([sys.executable, "-u", str(root / "tools" / "grab_short.py"),
+                                    str(a.seed), "--cta", cta or "11,17", "--port", str(port),
+                                    "--tag", a.tag], cwd=root)
+        total = float(sim if sim is not None else a.hasta)
+        fin = min(a.hasta, total) if a.hasta > 0 else total
+        if not math.isfinite(total) or fin <= a.desde:
+            ap.error("La escena no informa una duración válida para el intervalo solicitado.")
+        inicio = round(a.desde * a.fps)
+        ultimo = math.ceil(fin * a.fps - 1e-8) if perfil else round(fin * a.fps)
+        cuadros = ultimo - inicio
+        if cuadros <= 0:
+            ap.error("El intervalo no contiene fotogramas.")
+        n = max(1, min(a.workers, cuadros, perfil["trabajadores"] if perfil else a.workers))
+        cortes = [inicio + round(cuadros * k / n) for k in range(n + 1)]
+        print(f"Grabando {cuadros} fotogramas a {a.fps} fps, {ancho}x{alto}, {n} trabajador(es)", flush=True)
+        t0 = time.monotonic()
+        with ProcessPoolExecutor(max_workers=n, mp_context=multiprocessing.get_context("spawn")) as ex:
+            futuros = [ex.submit(trabajador, i, port, a.seed, cortes[i], cortes[i + 1],
+                                 a.fps, a.q, tmp, ancho, alto, perfil) for i in range(n)]
+            while not all(f.done() for f in futuros):
                 hechos = 0
-                for i in range(N):
-                    try: hechos += int((tmp / ("p%d.n" % i)).read_text() or 0)
-                    except Exception: pass
-                sec = hechos / a.fps
-                if int(sec) != ult: ult = int(sec); print("  %5.1fs (%ds)" % (sec, time.time() - t0), flush=True)
+                for f in tmp.glob("p*.n"):
+                    try:
+                        hechos += int(f.read_text())
+                    except (ValueError, OSError):
+                        pass
+                print(f"  {hechos / a.fps:5.1f}s ({time.monotonic() - t0:.0f}s)", flush=True)
                 time.sleep(2)
-            res = sorted(f.result() for f in futs)
-        lista = tmp / "lista.txt"; lista.write_text("".join("file '%s'\n" % r[1].replace("\\", "/") for r in res), encoding="utf-8")
-        out = outdir / ("s%d%s.mp4" % (a.seed, a.tag)); subprocess.run([FF, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(lista), "-c", "copy", str(out)], check=True)
-        cues, log = res[-1][2], res[-1][3]   # el ultimo trozo simulo la partida entera: trae TODOS los sucesos
-        out.with_suffix(".json").write_text(json.dumps({"cues": cues, "log": log, "dur": F1 / a.fps, "seed": a.seed}, ensure_ascii=False, indent=1), encoding="utf-8")
-        print("LISTO", out, "%.1fs en %.0f s de trabajo (%.1fx tiempo real)" % (F1 / a.fps, time.time() - t0, (time.time() - t0) / (tot_f / a.fps)), flush=True)
-    finally:
-        srv.terminate(); shutil.rmtree(tmp, ignore_errors=True)
+            res = sorted(f.result() for f in futuros)
+        lista = tmp / "lista.txt"
+        lista.write_text("".join(f"file '{parte.name}'\n" for _, parte, _, _ in res), encoding="utf-8")
+        out = outdir / f"s{a.seed}{a.tag}.mp4"
+        # El archivo publicado solo se reemplaza después de una codificación completa.
+        with tempfile.TemporaryDirectory(prefix="video_", dir=outdir) as pendiente:
+            nuevo = pathlib.Path(pendiente) / "video.mp4"
+            if len(res) == 1:
+                comando = ["-i", str(res[0][1])]
+            else:
+                comando = ["-f", "concat", "-safe", "1", "-i", str(lista)]
+            subprocess.run([FF, "-y", "-loglevel", "error", *comando, "-c", "copy",
+                            "-movflags", "+faststart", str(nuevo)], check=True)
+            _, _, cues, log = res[-1]
+            nuevo_meta = nuevo.with_suffix(".json")
+            nuevo_meta.write_text(json.dumps({"cues": cues, "log": log, "dur": ultimo / a.fps,
+                                               "seed": a.seed}, ensure_ascii=False, indent=1), encoding="utf-8")
+            nuevo.replace(out)
+            nuevo_meta.replace(out.with_suffix(".json"))
+        print(f"LISTO {out} ({time.monotonic() - t0:.2f}s)", flush=True)
+    return 0
+
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -40,3 +40,7 @@ titulos/*.json
 grabador/__pycache__/
 referencias.json
 banco_original.json
+
+# Videos producidos al grabar la demo gráfica
+/static/graficos/demo/salida_mudo/
+!/static/graficos/demo/audiolibro/tiempos.json

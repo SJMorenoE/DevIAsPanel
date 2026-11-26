@@ -384,14 +384,17 @@ def run_job(job, p, tipo):
             outv = c / "salida" / (p["id"] + "_completo.mp4"); cmd = [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", str(outv)]
         elif tipo == "mezclar": cmd = [PY, "tools/mix_short.py", seed, tag, "_panel"]
         elif tipo == "capturas":   # capturas SIMPLES (sin texto) para la miniatura
-            if (c / "tools" / "capturas.py").exists():
+            if not (c / "graficos.json").is_file() and (c / "tools" / "capturas.py").exists():
                 port = free_port(); srv = subprocess.Popen([PY, "-m", "http.server", str(port), "--directory", str(c)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(1.2); cmd = [PY, "tools/capturas.py", seed, str(port)]
             else: srv = None; cmd = [PY, str(ROOT / "capturas_ffmpeg.py"), str(c), p.get("video_mudo", "")]
         elif tipo == "grabar":   # grabador PARALELO: 6 navegadores a la vez (6-7x mas rapido que uno)
             srv = None; cmd = [PY, "-u", str(ROOT / "grabador" / "grabar_rapido.py"), str(c), seed, "--tag", "_panel"]   # /render-rapido: GPU (WebCodecs), 1 navegador; cae al paralelo con 3 si falla (6 navegadores daban Timeout)
         else: job["estado"] = "error"; log("tipo desconocido"); return
         job["esperado"] = esperado(p, tipo, c)
-        job["cmd"] = " ".join(cmd); log("== %s ==" % NOMBRE_JOB.get(tipo, tipo)); pr = subprocess.Popen(cmd, cwd=str(c), env=env_plugin(p), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+        entorno = env_plugin(p)
+        if tipo == "grabar" and p.get("aspecto") == "16:9":
+            entorno.update(GRAB_W="1920", GRAB_H="1080")
+        job["cmd"] = " ".join(cmd); log("== %s ==" % NOMBRE_JOB.get(tipo, tipo)); pr = subprocess.Popen(cmd, cwd=str(c), env=entorno, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
         for line in pr.stdout:
             line = line.rstrip()
             job["ultima"] = time.time()
@@ -573,7 +576,7 @@ ESQUELETO = [  # (campo, tipo, para qué sirve)
     ("instrucciones", "archivo", "INSTRUCCIONES.md: el método y las reglas para Claude"), ("formatos", "lista", "qué formatos soporta: short, largo (el panel define aspecto y duraciones)"), ("pipeline", "objeto", "comandos del plugin: borrador, voz, unir"),
     ("config_video", "lista (opcional)", "configuración que el plugin pide EN IDEAS para cada video (países que juegan, modo equipos, quién contra quién…): campos {id, tipo: paises|interruptor|opcion|numero|equipos|ganador|comentario, etiqueta, ayuda, defecto…}; lo que ya está en los ajustes del plugin no se repite aquí"),
     ("agentes", "objeto (opcional)", "los dos agentes del cerebro: {\"modulo\": \"agentes/agentes_plugin.py\"} con formato(ctx) -> mejor formato para la idea y diseno(ctx) -> mejor diseño del juego; devuelven {resumen, detalle, config, uso}"),
-    ("tiempos", "texto", "regla de tiempos: «guion» = la escena se adapta a los tiempos del guion (el flujo de Mapas: borrador estimado → voz real → regrabar) o «juego» = el juego marca sus propios segundos"), ("pagina", "lista", "archivos del plugin donde la página de la escena expone lo que pide el grabador del panel: __ready, __frame(dt), __adv(n), __sim, __cues, __log"), ("voz", "objeto", "cómo usa la voz del DevIAs Panel: {\"modo\": \"json_manda\" | \"libre\"}. La voz, la mezcla y el render los hace el panel: el plugin NO trae scripts de voz, mezcla ni render"), ("titulos", "objeto", "tipos de título/descripción/etiquetas que aporta el plugin"), ("requisitos", "objeto", "python, servicios y archivos que necesita (el panel los detecta)"), ("ajustes", "lista", "campos del subpanel: id, tipo, etiqueta y ayuda (qué hace); opcional grupo, defecto, min, max, opciones")]
+    ("tiempos", "texto", "regla de tiempos: «guion» = la escena se adapta a los tiempos del guion (el flujo de Mapas: borrador estimado → voz real → regrabar) o «juego» = el juego marca sus propios segundos"), ("pagina", "lista", "archivos del plugin donde la página de la escena expone lo que pide el grabador del panel: __ready, __frame(dt), __adv(n), __sim, __cues, __log, o montarEscena de /graficos/escena.mjs"), ("voz", "objeto", "cómo usa la voz del DevIAs Panel: {\"modo\": \"json_manda\" | \"libre\"}. La voz, la mezcla y el render los hace el panel: el plugin NO trae scripts de voz, mezcla ni render"), ("titulos", "objeto", "tipos de título/descripción/etiquetas que aporta el plugin"), ("requisitos", "objeto", "python, servicios y archivos que necesita (el panel los detecta)"), ("ajustes", "lista", "campos del subpanel: id, tipo, etiqueta y ayuda (qué hace); opcional grupo, defecto, min, max, opciones")]
 PIP = {"PIL": "pillow", "imageio_ffmpeg": "imageio-ffmpeg", "cv2": "opencv-python", "yaml": "pyyaml"}
 def _plugin_dirs():
     for _ in range(4):   # la carpeta puede desaparecer un instante (disco ocupado, copia en curso): se reintenta y, si sigue sin estar, no se rompe el panel
@@ -644,7 +647,11 @@ def informe_plugin(d):
     ck("Escena", m.get("tiempos") in ("guion", "juego"), "tiempos = «guion» (la escena se adapta al guion) o «juego» (el juego marca sus segundos)")
     pag = [x for x in (m.get("pagina") or []) if isinstance(x, str)]; txt = "".join((d / x).read_text(encoding="utf-8", errors="ignore") for x in pag if (d / x).is_file())
     ck("Escena", bool(pag) and all((d / x).is_file() for x in pag), "archivos de la página de la escena existen (pagina)")
-    for tk_ in ("__ready", "__frame", "__adv", "__sim", "__cues", "__log"): ck("Escena", tk_ in txt, "la página expone «%s» (lo que pide el grabador del panel)" % tk_)
+    if "/graficos/escena.mjs" in txt and re.search(r"\bmontarEscena\s*\(", txt):
+        ck("Escena", True, "montarEscena aporta los ganchos del grabador")
+    else:
+        for tk_ in ("__ready", "__frame", "__adv", "__sim", "__cues", "__log"):
+            ck("Escena", tk_ in txt, "la página expone «%s» (lo que pide el grabador del panel)" % tk_)
     ck("Esqueleto", m.get("api") == API_PANEL, "api = %s (la que ofrece este DevIAs Panel; el plugin dice %s)" % (API_PANEL, m.get("api")))
     ck("Esqueleto", m.get("id") == d.name, "el id «%s» coincide con la carpeta «%s»" % (m.get("id"), d.name))
     ck("Esqueleto", bool(m.get("formatos")) and all(x in FORMATOS for x in (m.get("formatos") or [])), "formatos conocidos por el panel (%s)" % ", ".join(FORMATOS))
@@ -857,7 +864,7 @@ SIN_PLUGIN = {"error": "No hay un plugin activo. Ve a Plugins y activa uno para 
 def info_instalacion():
     cfg = jload("devpanel.json", {}); bat = ROOT / "iniciar_devpanel.bat"
     return {"ruta": str(ROOT), "puerto": cfg.get("puerto", PORT), "python": cfg.get("python", PY), "instalado": cfg.get("instalado"), "bat_existe": bat.exists(), "bat": str(bat), "bat_detener": (ROOT / "detener_devpanel.bat").exists(), "tmp": TMPD}
-NUCLEO = ["servidor.py", "pedido.py", "escucha.py", "cola.py", "titulos_base.py", "progreso.py", "chequeo.py", "capturas_ffmpeg.py", "vigila_log.py", "instalar.py", "instalar.bat", "voz_config.json", "requisitos.py", "GUIA_INSTALACION.md", "SKILL.md"]
+NUCLEO = ["AGENTS.md", "CLAUDE.md", "GUIA_AGENTES.md", "GUIA_GRAFICOS.md", "pendientes.py", "instalar_voces.py", "servidor.py", "pedido.py", "escucha.py", "cola.py", "titulos_base.py", "progreso.py", "chequeo.py", "capturas_ffmpeg.py", "vigila_log.py", "instalar.py", "instalar.bat", "voz_config.json", "requisitos.py", "GUIA_INSTALACION.md", "SKILL.md"]
 def devpanel_zip():
     """Instalador del DevIAs Panel: solo el núcleo (código + vista + grabador); SIN plugins, videos ni datos. Al ejecutar instalar.bat genera el .bat de encendido."""
     bio = io.BytesIO()
@@ -868,6 +875,9 @@ def devpanel_zip():
         for f in sorted((ROOT / "motor").glob("*.py")): z.write(f, "devpanel/motor/" + f.name)
         for f in sorted((ROOT / "static").iterdir()):
             if f.is_file() and not re.search(r"\.(bak|pre_diseno)", f.name): z.write(f, "devpanel/static/" + f.name)
+        for f in sorted((STATIC / "graficos").rglob("*")):
+            if f.is_file() and f.suffix in {".js", ".mjs", ".json", ".css", ".html", ".txt", ".woff2"} and "salida_mudo" not in f.parts:
+                z.write(f, "devpanel/" + f.relative_to(ROOT).as_posix())
         z.writestr("devpanel/plugins/LEEME.txt", "Aquí van los plugins (cada uno en su carpeta con un plugin.json). El panel los detecta solo y los muestra en la pestaña Plugins.\\nDescarga un plugin desde la pestaña Plugins de otro DevIAs Panel y descomprímelo aquí.")
         z.writestr("devpanel/LEEME_INSTALAR.md", "# DevIAs Panel\\n1. Instala Python 3.10 o superior (python.org).\\n2. Haz doble clic en **instalar.bat**. Crea las carpetas, comprueba los paquetes y genera **iniciar_devpanel.bat** (y detener_devpanel.bat).\\n   Para instalar también los paquetes que falten:  `instalar.bat --instalar-paquetes`   · acceso directo en el escritorio: `instalar.bat --acceso-directo`.\\n3. Enciende el panel con **iniciar_devpanel.bat**: se abre http://localhost:8820/static/admin.html\\n4. Pon un plugin en la carpeta `plugins/` y actívalo desde la pestaña Plugins.\\n\\nSi mueves la carpeta a otro lugar, vuelve a ejecutar instalar.bat para regenerar los .bat con las rutas nuevas.\\nPara las voces ejecuta `python instalar_voces.py` (Piper y Kokoro, locales).\\n")
     return bio.getvalue()
@@ -972,13 +982,16 @@ class H(http.server.BaseHTTPRequestHandler):
         except (ConnectionResetError, BrokenPipeError): pass
     def _safe(self, base, rel):
         p = (base / urllib.parse.unquote(rel).lstrip("/")).resolve()
-        return p if str(p).startswith(str(base.resolve())) else None
+        return p if p.is_relative_to(base.resolve()) else None
     def do_GET(self):
         u = urllib.parse.urlparse(self.path); q = urllib.parse.parse_qs(u.query); pa = u.path
         if pa in PLUGIN_RUTAS:
             e_ = bloqueo_plugin(q.get("id", [""])[0])
             if e_: return self._json(e_, 409)
         if pa == "/" : return self._file(STATIC / "admin.html")   # solo existe la vista v2 (se quitó la vista clásica)
+        if pa.startswith("/graficos/"):
+            p = self._safe(STATIC / "graficos", pa[len("/graficos/"):])
+            return self._file(p / "index.html" if p.is_dir() else p) if p else self.send_error(403)
         if pa.startswith("/static/"): p = self._safe(STATIC, pa[8:]); return self._file(p) if p else self.send_error(403)
         if pa.startswith("/series/"):
             p = self._safe(SERIES, pa[8:]); return self._file(p) if p else self.send_error(403)

@@ -43,3 +43,6 @@ Tipos de pedido: `ideas`, `video`, `mejora`, `plugin_mejora`, `resto`, `escena` 
 - No subas nada a git, no borres videos ni voces, no toques carpetas fuera de esta.
 - No inventes cifras: los datos de un guion llevan fuente (ver las reglas del plugin).
 - Un solo agente a la vez: si `pendientes.py` dice «lo atiende claude», no toques ese pedido.
+
+## Escenas gráficas reutilizables
+Antes de generar animaciones para un plugin, consulta [GUIA_GRAFICOS.md](GUIA_GRAFICOS.md). Reutiliza los componentes de `/graficos/` y la demo como referencia. Lee los tiempos reales de `audiolibro/tiempos.json`, declara los recursos en `graficos.json` y conserva el dibujo por tiempo absoluto.

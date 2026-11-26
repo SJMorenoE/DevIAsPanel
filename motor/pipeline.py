@@ -18,7 +18,12 @@ def correr(receta):
     hook = lambda nombre, *a: receta[nombre](*a) if receta.get(nombre) else None
     if ET == "todo": sys.exit("La etapa «todo» está DESACTIVADA: el usuario revisa el borrador y aprueba antes de generar la voz. Usa «borrador»; cuando él marque «conforme» (botón del panel), corre «conforme» (= voz + unir).")
     hook("preparar", P)
-    if ET == "tramo": P.tramo(sys.argv[3], sys.argv[4], ARCH); P.avance(40, "Tramo %s-%s s regrabado y pegado (el resto del video no se tocó)." % (sys.argv[3], sys.argv[4]), cierra=True); return
+    if ET == "tramo":
+        P.tramo(sys.argv[3], sys.argv[4], ARCH)
+        msg = ("Composición gráfica completa actualizada." if (P.R / "graficos.json").is_file()
+               else "Tramo %s-%s s regrabado y pegado." % (sys.argv[3], sys.argv[4]))
+        P.avance(40, msg, cierra=True)
+        return
     if ET == "borrador":
         P.registrar("en_proceso", pct=5, msg="Borrador: preparando el video (aún sin video para ver)")   # el proyecto aparece en el panel DESDE EL PRINCIPIO
         if estima: P.avance(5, "Borrador: calculando los tiempos estimados desde el guion."); P.voz(["--borrador"]); hook("tras_tiempos", P)

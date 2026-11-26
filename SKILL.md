@@ -68,3 +68,6 @@ Los scripts del plugin reciben `DEVPANEL`, `PLUGIN_DIR`, `PLUGIN_AJUSTES` (JSON)
 - **Rehacer todo** (botón en el video, `/api/rehacer_todo`): archiva la versión anterior en `_papelera/videos`, vuelve el video a EN ESPERA y lo manda otra vez por el cerebro: genera una versión NUEVA y distinta (otro inicio y diseño) con el motor actualizado, conservando la idea y la configuración.
 - **Trabajos recientes**: todo lo que se reporta con `pedido.py` (también desde los pipelines de cualquier plugin) aparece solo en la pestaña Trabajos (`/api/trabajo_externo`). Un plugin nuevo debe avisar su avance con `pedido.py IDEA PCT "mensaje" [--proyecto ID] [--hecho|--error]`; los botones del panel (voz, unión, regrabar) ya salen siempre.
 - Panel de mapas (8810) y de juegos (8800) siguen intactos; el DevIAs Panel es el nuevo.
+
+## Escenas gráficas reutilizables
+Consulta [GUIA_GRAFICOS.md](GUIA_GRAFICOS.md) antes de escribir código visual. Usa los componentes de `/graficos/` para transiciones, títulos, mapas, datos, partículas y 3D. Declara el perfil y los recursos del video en `graficos.json` y sincroniza con `audiolibro/tiempos.json`.

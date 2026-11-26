@@ -1,0 +1,41 @@
+@font-face {
+  font-family: Barlow;
+  src: url('./vendor/barlow-500.woff2') format('woff2');
+  font-weight: 500;
+  font-display: block;
+}
+@font-face {
+  font-family: Barlow;
+  src: url('./vendor/barlow-700.woff2') format('woff2');
+  font-weight: 700;
+  font-display: block;
+}
+@font-face {
+  font-family: Barlow;
+  src: url('./vendor/barlow-800.woff2') format('woff2');
+  font-weight: 800;
+  font-display: block;
+}
+.gfx-region { fill: #1c424b; stroke: #6ea49b; stroke-width: 2; stroke-linejoin: round; }
+.gfx-ruta { fill: none; stroke: #adf8d5; stroke-width: 5; stroke-linecap: round; }
+.gfx-pin { fill: #ddfff2; stroke: #17343c; stroke-width: 4; }
+.gfx-fila {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: .45em 1em;
+  margin-bottom: .8em;
+}
+.gfx-fila strong { color: var(--gfx-acento, #adf8d5); font-variant-numeric: tabular-nums; }
+.gfx-pista {
+  grid-column: 1 / -1;
+  height: .28em;
+  background: #24434b;
+  border-radius: 1em;
+  overflow: hidden;
+}
+.gfx-pista div {
+  height: 100%;
+  background: var(--gfx-acento, #adf8d5);
+  transform-origin: left;
+  border-radius: inherit;
+}

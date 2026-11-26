@@ -73,8 +73,22 @@ class Proyecto:
     def huella(self, archivos):
         g = jl(self.R / "guion" / "1.json", []); t = jl(self.R / "audiolibro" / "tiempos.json", {"tags": {}}); tg = t.get("tags", {})
         h = hashlib.md5(json.dumps([[x.get("key"), round(float(x.get("t", 0)), 2)] for x in g] + [[k, [round(float(v), 2) for v in vv]] for k, vv in sorted(tg.items())] + [bool(t.get("estimado"))]).encode())
+        config = self.R / "graficos.json"
+        if config.is_file():
+            # Los tiempos colocados de la voz y el perfil también cambian la escena dibujada.
+            archivos = ("graficos.json", "index.html", "audiolibro/tiempos.json",
+                        *archivos, *jl(config, {}).get("archivos", []))
+            raiz = PANEL / "static" / "graficos"
+            libreria = [f for f in raiz.rglob("*") if f.is_file() and "demo" not in f.relative_to(raiz).parts]
+            for f in sorted(libreria):
+                h.update(f.relative_to(raiz).as_posix().encode())
+                h.update(hashlib.sha256(f.read_bytes()).digest())
+            h.update(json.dumps({k: self.ENV.get(k) for k in ("GRAB_W", "GRAB_H", "GRAB_CHROMIUM")},
+                                sort_keys=True).encode())
         for f in archivos:
-            if (self.R / f).exists(): h.update((self.R / f).read_bytes())
+            ruta = (self.R / f).resolve()
+            if ruta.is_relative_to(self.R) and ruta.is_file():
+                h.update(ruta.read_bytes())
         return h.hexdigest()
     def grabar(self, rapido=False, forzar=False, archivos=("game.js",)):
         """Graba el video mudo con el grabador del DevIAs Panel. rapido=True (BORRADOR): 20 fps. Los finales siempre a 30 fps. Si lo que dibuja el video no cambió, NO se regraba."""
@@ -89,6 +103,9 @@ class Proyecto:
     def tramo(self, desde, hasta, archivos=("game.js",)):
         """Regraba SOLO un tramo y lo pega; el resto del video no se toca."""
         hf = self.R / "salida_mudo" / "_tiempos.hash"; suf = "-r" if hf.exists() and hf.read_text().endswith("-r") else "-c"
+        if (self.R / "graficos.json").is_file():
+            # Un cambio de voz, perfil o recursos puede afectar tomas fuera del tramo.
+            return self.grabar(rapido=(suf == "-r"), forzar=True, archivos=archivos)
         r = subprocess.run(PYX + [str(PANEL / "grabador" / "regrabar_tramo.py"), str(self.R), self.SEED, str(desde), str(hasta)], cwd=str(self.R), env=self.ENV)
         if r.returncode != 0: sys.exit("No se pudo regrabar el tramo.")
         hf.write_text(self.huella(archivos) + suf)

@@ -1,0 +1,64 @@
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background: #071218; }
+body { color: #f3fbf8; font: 500 clamp(11px, 2.8vmin, 46px) Barlow, Arial, sans-serif; }
+#atlas { position: relative; width: 100%; height: 100%; isolation: isolate; }
+.toma {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  padding: 7vh 8vw 6vh;
+  background: radial-gradient(ellipse at 62% 44%, #1d444a, transparent 67%),
+    linear-gradient(153deg, #11262e 0%, #071218 76%);
+}
+.toma#observaciones {
+  background: radial-gradient(ellipse at 55% 40%, #153e48, transparent 61%),
+    linear-gradient(146deg, #0b242e, #060f17 78%);
+}
+.encabezado { position: relative; z-index: 2; max-width: 23em; }
+.categoria { margin: 0 0 1.8em; font-size: .71em; letter-spacing: .21em; font-weight: 700; color: #b2f5dc; }
+.categoria span { margin: 0 .48em; color: #6b9b99; }
+h1 { font-weight: 800; font-size: clamp(32px, 10vmin, 145px); letter-spacing: -.055em; line-height: .87; margin: 0; }
+.bajada { color: #ccdedf; margin: 1em 0 0; line-height: 1.27; max-width: 21em; }
+.figura { position: relative; align-self: center; width: 100%; }
+.mapa {
+  margin-top: 1em;
+  background: repeating-linear-gradient(90deg, transparent 0 11.9%, #598b8d38 12% 12.2%),
+    repeating-linear-gradient(0deg, transparent 0 14.9%, #598b8d38 15% 15.3%);
+  border: 1px solid #77a3a956;
+  border-radius: .4em;
+}
+.mapa svg { display: block; width: 100%; max-height: 43vh; }
+.orbita { height: 100%; min-height: 0; }
+.orbita canvas { position: absolute; width: 100%; height: 100%; inset: 0; object-fit: contain; }
+#lecturas {
+  position: relative; z-index: 2;
+  padding: .8em 1em .1em;
+  border: 1px solid #57928d66;
+  background: #0a1b24;
+  border-radius: .5em;
+}
+.pie {
+  grid-row: -2;
+  align-self: end;
+  display: flex;
+  justify-content: space-between;
+  border-top: 1px solid #77a3a960;
+  padding-top: 1em;
+  margin: 2.4em 0 0;
+  color: #adc7cc;
+  font-weight: 700;
+  font-size: .63em;
+  letter-spacing: .15em;
+}
+#particulas { z-index: 1; position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: .52; }
+#progreso { position: absolute; z-index: 3; bottom: 0; height: .13em; width: 100%; transform-origin: left; background: #9ef1d0; }
+@media (min-aspect-ratio: 1/1) {
+  .toma { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr auto auto; column-gap: 3vw; padding: 8vh 7vw 6vh; }
+  .encabezado { align-self: center; }
+  .figura { grid-area: 1 / 2 / span 2 / 3; }
+  .mapa svg { max-height: 67vh; }
+  #lecturas { grid-area: 2 / 1; max-width: 20em; margin-top: .8em; }
+  .pie { grid-column: 1 / -1; }
+}
