@@ -44,3 +44,6 @@ banco_original.json
 # Videos producidos al grabar la demo gráfica
 /static/graficos/demo/salida_mudo/
 !/static/graficos/demo/audiolibro/tiempos.json
+
+/graficos_panel.json
+/graficos_panel.*.tmp

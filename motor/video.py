@@ -9,6 +9,10 @@ Uso desde un pipeline de plugin:
 import os, sys, json, re, time, shutil, pathlib, subprocess, hashlib
 os.environ["TEMP"] = os.environ["TMP"] = os.environ.get("DEVPANEL_TMP") or os.environ.get("TEMP") or "."
 import imageio_ffmpeg
+if __package__:
+    from .perfil_grafico import PERFIL_RENDER, perfil_predeterminado
+else:
+    from perfil_grafico import PERFIL_RENDER, perfil_predeterminado
 FF = imageio_ffmpeg.get_ffmpeg_exe(); PANEL = pathlib.Path(__file__).resolve().parent.parent; PYX = [sys.executable, "-X", "utf8"]
 def jl(p, d=None):
     try: return json.loads(pathlib.Path(p).read_text(encoding="utf8"))
@@ -70,14 +74,17 @@ class Proyecto:
         except Exception as e_: print("aviso:", e_)
     # ---------- RENDER ----------
     def tiempos(self): return json.loads((self.R / "audiolibro" / "tiempos.json").read_text(encoding="utf8"))
-    def huella(self, archivos):
+    def huella(self, archivos, perfil_panel=None):
         g = jl(self.R / "guion" / "1.json", []); t = jl(self.R / "audiolibro" / "tiempos.json", {"tags": {}}); tg = t.get("tags", {})
         h = hashlib.md5(json.dumps([[x.get("key"), round(float(x.get("t", 0)), 2)] for x in g] + [[k, [round(float(v), 2) for v in vv]] for k, vv in sorted(tg.items())] + [bool(t.get("estimado"))]).encode())
         config = self.R / "graficos.json"
         if config.is_file():
             # Los tiempos colocados de la voz y el perfil también cambian la escena dibujada.
+            grafica = jl(config, {})
+            if "perfil" not in grafica:
+                h.update((perfil_panel or perfil_predeterminado()).encode("utf-8"))
             archivos = ("graficos.json", "index.html", "audiolibro/tiempos.json",
-                        *archivos, *jl(config, {}).get("archivos", []))
+                        *archivos, *grafica.get("archivos", []))
             raiz = PANEL / "static" / "graficos"
             libreria = [f for f in raiz.rglob("*") if f.is_file() and "demo" not in f.relative_to(raiz).parts]
             for f in sorted(libreria):
@@ -92,12 +99,13 @@ class Proyecto:
         return h.hexdigest()
     def grabar(self, rapido=False, forzar=False, archivos=("game.js",)):
         """Graba el video mudo con el grabador del DevIAs Panel. rapido=True (BORRADOR): 20 fps. Los finales siempre a 30 fps. Si lo que dibuja el video no cambió, NO se regraba."""
-        hf = self.R / "salida_mudo" / "_tiempos.hash"; v = self.R / self.MUDO; v.parent.mkdir(exist_ok=True); hc = self.huella(archivos); hr = hc + "-r"; hcc = hc + "-c"
+        perfil_panel = perfil_predeterminado()
+        hf = self.R / "salida_mudo" / "_tiempos.hash"; v = self.R / self.MUDO; v.parent.mkdir(exist_ok=True); hc = self.huella(archivos, perfil_panel); hr = hc + "-r"; hcc = hc + "-c"
         h_ = hf.read_text() if hf.exists() else ""; ok = (h_ in (hr, hcc)) if rapido else (h_ == hcc)   # un borrador rápido NUNCA se reutiliza como final; un completo sí sirve de borrador
         if not forzar and v.exists() and ok: print("video mudo al día: lo que lo dibuja no cambió, NO se vuelve a grabar", flush=True); return self.dur_video(v)
         self.ENV.pop("GRAB_FPS", None); self.ENV.pop("GRAB_MBPS", None)
         if rapido: self.ENV["GRAB_FPS"], self.ENV["GRAB_MBPS"] = "20", "12"
-        r = subprocess.run(PYX + ["-u", str(PANEL / "grabador" / "grabar_rapido.py"), str(self.R), self.SEED, "--tag", self.TAG], cwd=str(self.R), env=self.ENV)
+        r = subprocess.run(PYX + ["-u", str(PANEL / "grabador" / "grabar_rapido.py"), str(self.R), self.SEED, "--tag", self.TAG], cwd=str(self.R), env=dict(self.ENV, **{PERFIL_RENDER: perfil_panel}))
         if r.returncode != 0: sys.exit("El grabador falló: revisa el registro de arriba.")
         hf.write_text(hr if rapido else hcc); return self.dur_video(v)
     def tramo(self, desde, hasta, archivos=("game.js",)):

@@ -32,4 +32,4 @@ Con el skill **`devpanel`** activado en la conversación, Claude se conecta solo
 
 ## Biblioteca gráfica local
 
-GSAP, Three.js y la fuente Barlow vienen incluidos en el repositorio y en el ZIP descargable del panel. El estado del instalador indica si faltan archivos. Después de arrancar, abre **Ajustes → Gráficos para video** para comprobar la demo. La [guía gráfica](GUIA_GRAFICOS.md) explica cómo usar los tres perfiles.
+GSAP, Three.js y la fuente Barlow vienen incluidos en el repositorio y en el ZIP descargable del panel. El estado del instalador indica si faltan archivos. Después de arrancar, abre **Ajustes → Gráficos para video** para elegir el perfil predeterminado y comprobarlo en la demo. La [guía gráfica](GUIA_GRAFICOS.md) explica cómo usar los tres perfiles.

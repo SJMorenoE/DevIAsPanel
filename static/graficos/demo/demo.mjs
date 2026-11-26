@@ -87,6 +87,7 @@ const modelo = await escenario3D(el('modelo'), perfil, ({ T, escena, camara }) =
 el('modelo').hidden = modelo.modo !== '3d';
 canvas2d.hidden = modelo.modo !== '2d';
 document.documentElement.dataset.graficos = modelo.modo;
+document.documentElement.dataset.perfilGrafico = perfil.nombre;
 window.addEventListener('pagehide', e => { if (!e.persisted) modelo.liberar?.(); });
 
 const animarTitulo = id => entradaTexto(el(id).querySelector('h1'), { desde: .12 });

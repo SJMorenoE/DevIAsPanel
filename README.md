@@ -116,4 +116,4 @@ Los datos de trabajo (`series/`, `catalogo.json`, `pedidos.json`, claves, copias
 
 ## Gráficos reutilizables
 
-El panel incluye una biblioteca local de animación 2D y 3D para plugins. Abre **Ajustes → Gráficos para video** para ver las dos tomas de demostración. La [guía gráfica](GUIA_GRAFICOS.md) contiene los perfiles, la API para plugins y los pasos de validación.
+El panel incluye una biblioteca local de animación 2D y 3D para plugins. Abre **Ajustes → Gráficos para video** para elegir el perfil predeterminado y ver las dos tomas de demostración. La [guía gráfica](GUIA_GRAFICOS.md) contiene los perfiles, la API para plugins y los pasos de validación.

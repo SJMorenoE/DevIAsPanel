@@ -3,7 +3,8 @@ si falla reintenta con menos trabajadores y solo al final cae al paralelo de res
 Medido (RTX 2060, Ryzen 5 5600X, 30 s de video 1080p): 1 trabajador 71 s · 2 trabajadores 48 s · 3 trabajadores 45 s (≈0,55 GB de RAM c/u) · 4 trabajadores FALLA -> tope 3.
 Variables: GRAB_WORKERS (fuerza el numero), GRAB_FPS, GRAB_MBPS (borrador rapido: p. ej. 20 fps y 8 Mbps)."""
 import os, sys, ctypes, subprocess, pathlib
-from comun import perfil_proyecto
+from comun import perfil_de_render, perfil_proyecto
+from motor.perfil_grafico import PERFIL_RENDER
 D = pathlib.Path(__file__).parent; a = sys.argv[1:]
 class _MS(ctypes.Structure):
     _fields_ = [("l", ctypes.c_ulong), ("load", ctypes.c_ulong), ("tp", ctypes.c_ulonglong), ("ap", ctypes.c_ulonglong), ("tpf", ctypes.c_ulonglong), ("apf", ctypes.c_ulonglong), ("tv", ctypes.c_ulonglong), ("av", ctypes.c_ulonglong), ("ae", ctypes.c_ulonglong)]
@@ -16,14 +17,16 @@ def elegir_trabajadores():
     print("RAM libre %.1f GB -> %d trabajadores de grabacion" % (libre, w), flush=True); return w
 extra = ["--fps", os.environ.get("GRAB_FPS", "30"), "--mbps", os.environ.get("GRAB_MBPS", "20")]
 w = elegir_trabajadores(); r = None
+predeterminado = perfil_de_render()
 try:
-    perfil = perfil_proyecto(a[0]) if a and not a[0].startswith("-") else None
+    perfil = perfil_proyecto(a[0], predeterminado) if a and not a[0].startswith("-") else None
 except ValueError as e:
     sys.exit(str(e))
 if perfil:
     w = min(w, perfil["trabajadores"])
 if perfil or os.environ.get("GRAB_MODO") == "pagina":   # páginas con HUD en HTML (no solo canvas): se graba la PÁGINA entera (capturas) en trozos paralelos; el GPU/WebCodecs solo copia canvas
-    r = subprocess.run([sys.executable, "-u", str(D / "grab_paralelo.py")] + a + ["--workers", str(w), "--fps", os.environ.get("GRAB_FPS", "30")])
+    r = subprocess.run([sys.executable, "-u", str(D / "grab_paralelo.py")] + a + ["--workers", str(w), "--fps", os.environ.get("GRAB_FPS", "30")],
+                       env=dict(os.environ, **{PERFIL_RENDER: predeterminado}))
     sys.exit(r.returncode)
 w_inicial = w
 while w >= 1:

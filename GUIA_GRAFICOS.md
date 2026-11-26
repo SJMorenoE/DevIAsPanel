@@ -2,13 +2,14 @@
 
 En **Ajustes → Gráficos para video → Ver demostración gráfica** se abre Atlas pelágico. La primera toma ilustra una ruta en un mapa y la segunda combina barras de datos con una cámara orbital. El mapa es esquemático y los valores son simulados. La página se reproduce con `?play=1` y muestra un fotograma fijo con `?seed=1&t=4.8`.
 
-## Elegir el perfil de un proyecto
+## Elegir el perfil gráfico
 
-Crea `graficos.json` junto a `index.html` en la carpeta del video. Incluye el módulo que llama a `montarEscena` en la lista `pagina` de `plugin.json` para que el verificador reconozca sus ganchos. El constructor del plugin puede copiar el archivo desde su plantilla. El perfil se comparte entre vista previa, borrador y final. Si omites `perfil`, se usa Medio.
+En **Ajustes → Gráficos para video**, elige **Bajo**, **Medio** o **Alto** y pulsa **Guardar perfil**. La demo y los proyectos compatibles que heredan el ajuste usan el perfil guardado. El panel comienza en Medio. Recarga la vista previa o vuelve a grabar el video para aplicar los cambios.
+
+Para que un plugin habilite estos perfiles, crea `graficos.json` junto a `index.html` en la carpeta del video. Incluye el módulo que llama a `montarEscena` en la lista `pagina` de `plugin.json` para que el verificador reconozca sus ganchos. El constructor del plugin puede copiar el archivo desde su plantilla. El perfil se comparte entre vista previa, borrador y final. Omite `perfil` para heredar la selección de Ajustes. Inclúyelo solo si el video necesita un perfil específico.
 
 ```json
 {
-  "perfil": "medio",
   "archivos": ["video.mjs", "video.css", "datos/ruta.json"]
 }
 ```
@@ -86,7 +87,7 @@ Los archivos de `static/graficos/vendor/` se extrajeron de las versiones exactas
 
 - El flujo existente conserva la receta del plugin y delega las etapas en `motor/pipeline.py` y `motor/video.py`. La voz produce los tiempos definitivos y `motor/mezcla.py` combina voz, música y efectos por escena. El panel conserva la revisión y los datos de publicación. Religión y el esqueleto se distribuyen en ZIP y se verificaron sin modificar sus archivos.
 - La ruta rápida original de WebCodecs combina los canvas `#gl` y `#cv`. Los rótulos HTML y otros lienzos podían perderse. La ruta de página conserva la composición completa y usa las dimensiones configuradas. El respaldo de WebCodecs conserva los FPS solicitados y el límite de trabajadores elegido. El remux de WebCodecs asigna la cadencia al leer H.264 antes de generar el MP4.
-- La grabación original avanzaba acumulando pasos y solo incluía ciertos tiempos en su huella. Las escenas nuevas buscan el tiempo exacto de cada fotograma. La huella incluye los tiempos colocados, el perfil y sus recursos, y los efectos se declaran por segundo para que cada trabajador devuelva los mismos eventos.
+- La grabación original avanzaba acumulando pasos y solo incluía ciertos tiempos en su huella. Las escenas nuevas buscan el tiempo exacto de cada fotograma. La huella incluye los tiempos colocados, el perfil efectivo y sus recursos, y los efectos se declaran por segundo para que cada trabajador devuelva los mismos eventos.
 - El chequeo del repositorio apuntaba a la vista antigua y al puerto 8810. Ahora revisa `admin.html`, consulta el puerto configurado y puede cargar por sí mismo una escena de la biblioteca.
 
 Medición en Linux con Chromium 156, FFmpeg/libx264 y **sin GPU física**. Cada ejecución produjo 8 segundos, 240 fotogramas H.264 BT.709 a 1080×1920 y 30 fps. Medio y Alto usaron el dibujo alternativo 2D.

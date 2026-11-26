@@ -145,8 +145,46 @@ function opcSenal(v){return [15,20,30,45,60,90,120].map(m=>`<option value="${m}"
 function rTuPC(){const h=S.hw;if(!h)return '<div class="body"><p class="muted">Leyendo los datos de tu PC…</p></div>';
  const g=(h.gpus&&h.gpus.length)?h.gpus.map(x=>`<li>${esc(x.nombre)}${x.vram_gb?' · '+x.vram_gb+' GB de memoria de video':''}${x.nvidia?' <span class="chip ok">NVIDIA</span>':''}</li>`).join(''):'<li>Sin tarjeta de video detectada</li>';
  return `<div class="body"><table><tbody><tr><td class="muted">Sistema</td><td><b>${esc(h.windows)}</b> <span class="muted">(versión ${esc(h.windows_version)})</span></td></tr><tr><td class="muted">Equipo</td><td>${esc(h.equipo||'—')}</td></tr><tr><td class="muted">Procesador</td><td>${esc(h.procesador)} <span class="muted">· ${h.nucleos||'?'} núcleos · ${h.hilos||'?'} hilos</span></td></tr><tr><td class="muted">Memoria RAM</td><td><b>${h.ram_total_gb} GB</b> en total · ${h.ram_libre_gb} GB libres ahora</td></tr><tr><td class="muted">Tarjeta(s) de video</td><td><ul style="margin:0;padding-left:18px">${g}</ul></td></tr><tr><td class="muted">Cómo graba el panel</td><td>${chip(h.usa_gpu?'Con tarjeta de video':'Solo procesador y RAM',h.usa_gpu?'ok':'warn')} <span class="muted">${esc(h.modo_render)}</span></td></tr><tr><td class="muted">Python</td><td>${esc(h.python)} <span class="muted">· Voice Studio: ${h.voice_studio?'encendido':'apagado'}</span></td></tr></tbody></table></div>`}
-function rAjustes(){const e=S.est,rest=restaVivo();if(!S.temp&&!S.tempPide){S.tempPide=1;api('/api/temp').then(d=>{if(d&&!d.error){S.temp=d;if(S.p==='ajustes')render()}})}if(!S.hw&&!S.hwPide){S.hwPide=1;api('/api/hardware').then(d=>{if(d&&!d.error){S.hw=d;if(S.p==='ajustes')render()}})}
- return `<div class="g2"><div class="panel"><header><h2>Conexión con ${e.agente==='codex'?'Codex':'Claude'}</h2></header><div class="body"><p class="muted" style="margin-top:0">${e.claude?'Conectado · ⏱ '+reloj(rest)+' restantes.':'Desconectado.'}</p><div class="row" style="margin-bottom:12px"><button class="pri mini" data-act="sumar">Sumar ${e.senal_min||30} minutos</button></div><label for="senalSel" style="font-weight:600;display:block;margin-bottom:4px">Señal de conexión</label><div class="row"><select id="senalSel" style="max-width:220px">${opcSenal(e.senal_min||30)}</select><button class="mini" data-act="guardarSenal">Guardar</button></div><p class="muted" style="font-size:12.5px;margin-top:6px">Claude manda una señal cada este tiempo para mantener el panel conectado. Puedes cambiarlo cuando quieras.</p></div></div><div class="panel"><header><h2>Memoria para grabar</h2></header>${rMemoria()}</div><div class="panel"><header><h2>Carpeta de temporales</h2></header><div class="body"><p class="muted" style="margin-top:0;font-size:13px">Aquí el panel guarda archivos de trabajo (grabación, unión de videos). Elige una carpeta con buen espacio libre. Vacío = la de por defecto (<code>_tmp</code> dentro del panel).</p><label for="tempSel" style="font-weight:600;display:block;margin-bottom:4px">Ruta de la carpeta</label><div class="row"><input id="tempSel" style="flex:1;min-width:200px" placeholder="${esc((S.temp&&S.temp.defecto)||'_tmp')}" value="${esc((S.temp&&S.temp.temp_dir)||'')}"><button class="mini" data-act="guardarTemp">Guardar</button></div><p class="muted" style="font-size:12.5px;margin-top:6px">En uso ahora: <b>${esc((S.temp&&S.temp.efectivo)||'…')}</b>. El cambio se aplica al reiniciar el panel.</p></div></div><div class="panel" style="grid-column:1/-1"><header><h2>Tu PC</h2></header>${rTuPC()}</div><div class="panel"><header><h2>Gráficos para video</h2></header><div class="body"><a href="/graficos/demo/index.html?play=1" target="_blank" rel="noopener">Ver demostración gráfica</a></div></div></div>`}
+function rGraficos(){
+ const datos=S.graficos;
+ let cuerpo='<p class="muted" role="status">Cargando perfiles gráficos…</p>';
+ if(datos?.error){
+  cuerpo=`<p role="status">${esc(datos.error)}</p><button class="mini" data-act="recargarGraficos">Reintentar</button>`;
+ }else if(datos){
+  const elegido=S.graficosEditado||datos.perfil;
+  cuerpo=`<label for="perfilGrafico">Perfil predeterminado</label>
+  <div class="row"><select id="perfilGrafico" aria-describedby="ayudaGraficos" style="width:auto" ${S.guardandoGraficos?'disabled':''}>
+    ${datos.opciones.map(o=>`<option value="${esc(o.id)}"${o.id===elegido?' selected':''}>${esc(o.etiqueta)}</option>`).join('')}
+  </select><button class="pri mini" data-act="guardarGraficos"${S.guardandoGraficos?' disabled':''}>Guardar perfil</button></div>
+  <ul id="ayudaGraficos">${datos.opciones.map(o=>`<li><strong>${esc(o.etiqueta)}.</strong> ${esc(o.descripcion)}</li>`).join('')}</ul>
+  <p class="muted">Medio y Alto usan 2D si el navegador carece de WebGL2 acelerado. La demo y las escenas compatibles usan el perfil guardado. Si un proyecto tiene un perfil propio, conserva su elección. Recarga la vista previa o vuelve a grabar para ver el cambio.</p>`;
+ }
+ return `<div class="panel"><header><h2>Gráficos para video</h2></header><div class="body">${cuerpo}
+ <a href="/graficos/demo/index.html?play=1" target="_blank" rel="noopener">Ver demostración gráfica</a></div></div>`;
+}
+async function cargarGraficos(){
+ S.graficosCargando=true;
+ S.graficos=await api('/api/graficos');
+ S.graficosCargando=false;
+ if(S.p==='ajustes')render();
+}
+async function guardarGraficos(){
+ if(S.guardandoGraficos)return;
+ const perfil=$('#perfilGrafico').value;
+ S.guardandoGraficos=true;
+ render();
+ const r=await api('/api/graficos',{perfil});
+ S.guardandoGraficos=false;
+ if(r.error)alert(r.error);
+ else{
+  S.graficos.perfil=r.perfil;
+  S.graficosEditado=null;
+  toast('Perfil gráfico guardado');
+ }
+ if(S.p==='ajustes')render();
+}
+function rAjustes(){if(!S.graficos&&!S.graficosCargando)cargarGraficos();const e=S.est,rest=restaVivo();if(!S.temp&&!S.tempPide){S.tempPide=1;api('/api/temp').then(d=>{if(d&&!d.error){S.temp=d;if(S.p==='ajustes')render()}})}if(!S.hw&&!S.hwPide){S.hwPide=1;api('/api/hardware').then(d=>{if(d&&!d.error){S.hw=d;if(S.p==='ajustes')render()}})}
+ return `<div class="g2"><div class="panel"><header><h2>Conexión con ${e.agente==='codex'?'Codex':'Claude'}</h2></header><div class="body"><p class="muted" style="margin-top:0">${e.claude?'Conectado · ⏱ '+reloj(rest)+' restantes.':'Desconectado.'}</p><div class="row" style="margin-bottom:12px"><button class="pri mini" data-act="sumar">Sumar ${e.senal_min||30} minutos</button></div><label for="senalSel" style="font-weight:600;display:block;margin-bottom:4px">Señal de conexión</label><div class="row"><select id="senalSel" style="max-width:220px">${opcSenal(e.senal_min||30)}</select><button class="mini" data-act="guardarSenal">Guardar</button></div><p class="muted" style="font-size:12.5px;margin-top:6px">Claude manda una señal cada este tiempo para mantener el panel conectado. Puedes cambiarlo cuando quieras.</p></div></div><div class="panel"><header><h2>Memoria para grabar</h2></header>${rMemoria()}</div><div class="panel"><header><h2>Carpeta de temporales</h2></header><div class="body"><p class="muted" style="margin-top:0;font-size:13px">Aquí el panel guarda archivos de trabajo (grabación, unión de videos). Elige una carpeta con buen espacio libre. Vacío = la de por defecto (<code>_tmp</code> dentro del panel).</p><label for="tempSel" style="font-weight:600;display:block;margin-bottom:4px">Ruta de la carpeta</label><div class="row"><input id="tempSel" style="flex:1;min-width:200px" placeholder="${esc((S.temp&&S.temp.defecto)||'_tmp')}" value="${esc((S.temp&&S.temp.temp_dir)||'')}"><button class="mini" data-act="guardarTemp">Guardar</button></div><p class="muted" style="font-size:12.5px;margin-top:6px">En uso ahora: <b>${esc((S.temp&&S.temp.efectivo)||'…')}</b>. El cambio se aplica al reiniciar el panel.</p></div></div>${rGraficos()}<div class="panel" style="grid-column:1/-1"><header><h2>Tu PC</h2></header>${rTuPC()}</div></div>`}
 function bienvenida(){S.popup=1;const d=document.createElement('div');d.id='bienv';d.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.65);z-index:99;display:flex;align-items:center;justify-content:center';
  d.innerHTML=`<div class="panel" style="max-width:520px;width:92%"><header><h2>Bienvenido al DevIAs Panel</h2></header><div class="body"><p style="margin-top:0">Para que el panel sepa que tu agente (Claude o Codex) está atento, <b>manda una señal cada cierto tiempo</b> (por defecto cada 30 minutos). Mientras llega la señal verás un reloj en la parte superior, donde dice <b>Claude escuchando</b> o <b>Codex conectado</b>. Quién atiende los pedidos lo eliges en <b>Ajustes</b>.</p><label for="senalPop" style="font-weight:600;display:block;margin-bottom:4px">¿Cada cuánto quieres la señal?</label><select id="senalPop" style="max-width:240px">${opcSenal((S.est&&S.est.senal_min)||30)}</select><p class="muted" style="font-size:12.5px">Esto también queda en <b>Ajustes</b>; allí lo puedes cambiar cuando quieras.</p><div class="row" style="margin-top:14px"><button class="pri" data-act="aceptarBienvenida">Aceptar y empezar</button></div></div></div>`;document.body.appendChild(d)}
 
@@ -173,7 +211,7 @@ function toast(t){const d=document.createElement('div');d.textContent=nomAg(t);d
 document.addEventListener('timeupdate',e=>{if(e.target&&e.target.id==='vp')resaltar()},true);
 document.addEventListener('seeked',e=>{if(e.target&&e.target.id==='vp')resaltar()},true);
 document.addEventListener('input',e=>{const t=e.target,d=S.pubD&&S.pubD.elegido;if(!d)return;if(t.id==='pt')d.titulo=t.value;else if(t.id==='pd')d.descripcion=t.value;else if(t.id==='pg')d.etiquetas=t.value.split(',').map(x=>x.trim()).filter(Boolean);else return;const c=$('#cnt');if(c)c.textContent=d.titulo.length+' caracteres en el título · '+(d.etiquetas||[]).join(', ').length+' en las etiquetas'});
-document.addEventListener('change',e=>{const b=e.target.closest('[data-act="filtro"]');if(b){S.filtro=b.value;render()}});
+document.addEventListener('change',e=>{if(e.target.id==='perfilGrafico')S.graficosEditado=e.target.value;const b=e.target.closest('[data-act="filtro"]');if(b){S.filtro=b.value;render()}});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b||b.tagName==='SELECT')return;const a=b.dataset.act,d=b.dataset,p=S.proy.find(x=>x.id===S.sel);
  if(a==='nav'){S.p=d.p;if(d.clear)S.sel=null;render();cargar(true)}
  else if(a==='abrir')abrir(d.id)
@@ -193,6 +231,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-act]
  else if(a==='mejora'&&p){const t=$('#mej').value.trim();if(!t)return alert('Escribe qué debe cambiar.');accion(()=>api('/api/mejora',{id:p.id,nota:t}),'Mejora enviada a Claude').then(()=>{const m=$('#mej');if(m)m.value=''})}
  else if(a==='pedido'){const t=$('#ped').value.trim();if(!t)return alert('Describe el video que quieres.');accion(()=>api('/api/pedido',{texto:t,formato:$('#pedf').value}),'Pedido enviado a Claude')}
  else if(a==='sumar')accion(()=>api('/api/vivo_tiempo',{min:(S.est.senal_min||30),modo:'sumar'}),'Tiempo sumado')
+ else if(a==='guardarGraficos')guardarGraficos()
+ else if(a==='recargarGraficos')cargarGraficos()
  else if(a==='guardarTemp'){const v=$('#tempSel').value.trim();accion(async()=>{const r=await api('/api/temp',{temp_dir:v});if(!r.error){S.temp=null;S.tempPide=0}return r},'Carpeta de temporales guardada (se aplica al reiniciar)')}
  else if(a==='guardarSenal'){const m=+$('#senalSel').value;accion(()=>api('/api/senal',{senal_min:m}),'Señal cada '+m+' minutos')}
  else if(a==='aceptarBienvenida'){const m=+$('#senalPop').value;api('/api/senal',{senal_min:m,primer_uso:false}).then(()=>api('/api/vivo_tiempo',{min:m})).then(()=>{const b=$('#bienv');if(b)b.remove();cargar(true)})}

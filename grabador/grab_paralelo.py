@@ -13,7 +13,7 @@ from concurrent.futures import ProcessPoolExecutor
 
 import imageio_ffmpeg
 
-from comun import PANEL, lanzar_chromium, perfil_proyecto, servidor_proyecto
+from comun import PANEL, lanzar_chromium, perfil_de_render, perfil_proyecto, servidor_proyecto
 
 FF = imageio_ffmpeg.get_ffmpeg_exe()
 ARGS = ["--force-device-scale-factor=1", "--disable-dev-shm-usage", "--disable-extensions",
@@ -103,8 +103,9 @@ def main():
     ap.add_argument("--q", type=int, default=94)
     a = ap.parse_args()
     root = pathlib.Path(a.carpeta).resolve()
+    predeterminado = perfil_de_render()
     try:
-        perfil = perfil_proyecto(root)
+        perfil = perfil_proyecto(root, predeterminado)
     except ValueError as e:
         ap.error(str(e))
     ancho, alto = int(os.environ.get("GRAB_W", 1080)), int(os.environ.get("GRAB_H", 1920))
@@ -114,7 +115,7 @@ def main():
     outdir.mkdir(exist_ok=True)
     temp = pathlib.Path(os.environ.get("DEVPANEL_TMP") or PANEL / "_tmp")
     temp.mkdir(parents=True, exist_ok=True)
-    with servidor_proyecto(root) as port, tempfile.TemporaryDirectory(prefix="par_", dir=temp) as temporal:
+    with servidor_proyecto(root, predeterminado) as port, tempfile.TemporaryDirectory(prefix="par_", dir=temp) as temporal:
         tmp = pathlib.Path(temporal)
         with sync_playwright() as pw:
             br = lanzar_chromium(pw, ARGS)

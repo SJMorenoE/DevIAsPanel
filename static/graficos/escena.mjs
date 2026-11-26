@@ -20,7 +20,7 @@ export async function cargarPerfil(config) {
   const [proyecto, perfiles] = await Promise.all([
     leerJSON(config), leerJSON(new URL('./perfiles.json', import.meta.url))
   ]);
-  const nombre = proyecto.perfil ?? 'medio';
+  const nombre = Object.hasOwn(proyecto, 'perfil') ? proyecto.perfil : (await leerJSON('/api/graficos')).perfil;
   if (!Object.hasOwn(perfiles, nombre)) throw new Error(`Perfil gráfico desconocido: ${nombre}`);
   return { nombre, ...perfiles[nombre] };
 }

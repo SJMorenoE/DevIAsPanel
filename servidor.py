@@ -2,6 +2,8 @@
 Todo vive en D:. Sirve la interfaz (static/), los videos y juegos de series/, y una API para: catalogo de ideas, pedidos, proyectos, guion por frases,
 y TRABAJOS (rehacer voz, grabar, mezclar) que ejecutan las herramientas de cada proyecto con los temporales en la carpeta elegida en Ajustes (por defecto _tmp)."""
 import http.server, socketserver, json, os, sys, pathlib, subprocess, threading, time, urllib.parse, urllib.request, mimetypes, wave, shutil, re, socket
+from motor.perfil_grafico import guardar_perfil, perfil_predeterminado, perfiles_graficos
+
 ROOT = pathlib.Path(__file__).resolve().parent; SERIES = ROOT / "series"; STATIC = ROOT / "static"; PY = sys.executable
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8820
 LOCK = threading.Lock(); JOBS = {}; JID = [0]
@@ -996,6 +998,10 @@ class H(http.server.BaseHTTPRequestHandler):
         if pa.startswith("/series/"):
             p = self._safe(SERIES, pa[8:]); return self._file(p) if p else self.send_error(403)
         if pa == "/api/instalacion": return self._json(info_instalacion())
+        if pa == "/api/graficos":
+            opciones = [{"id": clave, "etiqueta": datos["etiqueta"], "descripcion": datos["descripcion"]}
+                        for clave, datos in perfiles_graficos().items()]
+            return self._json({"perfil": perfil_predeterminado(), "opciones": opciones})
         if pa == "/api/hardware": return self._json(hardware())
         if pa == "/api/temp": return self._json({"temp_dir": _cfg_json().get("temp_dir") or "", "efectivo": TMPD, "defecto": str(ROOT / "_tmp")})
         if pa == "/api/agente": return self._json({"activo": _agente_activo(), "opciones": ["claude", "codex"]})
@@ -1121,6 +1127,15 @@ class H(http.server.BaseHTTPRequestHandler):
             pend = [x.get("titulo") for x in jload("pedidos.json", []) if (x.get("estado") or "pendiente") not in ("hecho", "cancelado") and (x.get("tipo") or "") != "ideas"]
             logact(None, "EMERGENCIA: el usuario pidio que Claude retome lo pendiente (%s)." % ("; ".join(str(t)[:60] for t in pend[-4:]) or "nada pendiente"), "pedido")
             return self._json({"ok": True, "monitor": mon, "pendientes": pend[-6:]})
+        if pa == "/api/graficos":
+            perfil = body.get("perfil") if isinstance(body, dict) else None
+            try:
+                guardar_perfil(perfil)
+            except ValueError as e:
+                return self._json({"error": str(e)}, 400)
+            except OSError as e:
+                return self._json({"error": f"No pude guardar el perfil gráfico: {e}"}, 500)
+            return self._json({"ok": True, "perfil": perfil})
         if pa == "/api/temp":   # {"temp_dir": "RUTA"}: carpeta de temporales (la usa el panel al reiniciar); vacío = la de por defecto (_tmp del panel)
             cfg = jload("devpanel.json", {}); d_ = str(body.get("temp_dir") or "").strip()
             if d_:

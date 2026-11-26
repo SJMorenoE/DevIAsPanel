@@ -1,5 +1,5 @@
 {
-  "bajo": {"trabajadores": 1, "particulas": 20, "escala3d": 0, "segmentos": 0, "sombras": 0, "antialias": false, "crf": 18, "jpeg": 95},
-  "medio": {"trabajadores": 2, "particulas": 56, "escala3d": 0.7, "segmentos": 32, "sombras": 0, "antialias": true, "crf": 16, "jpeg": 97},
-  "alto": {"trabajadores": 2, "particulas": 96, "escala3d": 1, "segmentos": 64, "sombras": 1024, "antialias": true, "crf": 14, "jpeg": null}
+  "bajo": {"etiqueta": "Bajo", "descripcion": "Para equipos con pocos recursos. Usa escenas en 2D, menos partículas y un solo trabajador de grabación.", "trabajadores": 1, "particulas": 20, "escala3d": 0, "segmentos": 0, "sombras": 0, "antialias": false, "crf": 18, "jpeg": 95},
+  "medio": {"etiqueta": "Medio", "descripcion": "Para equipos de uso general. Usa 3D a resolución reducida cuando hay aceleración gráfica y hasta dos trabajadores de grabación.", "trabajadores": 2, "particulas": 56, "escala3d": 0.7, "segmentos": 32, "sombras": 0, "antialias": true, "crf": 16, "jpeg": 97},
+  "alto": {"etiqueta": "Alto", "descripcion": "Para equipos con GPU dedicada. Usa 3D a resolución completa, más partículas, sombras y captura PNG. La grabación puede tardar más.", "trabajadores": 2, "particulas": 96, "escala3d": 1, "segmentos": 64, "sombras": 1024, "antialias": true, "crf": 14, "jpeg": null}
 }
